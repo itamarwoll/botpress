@@ -1,6 +1,7 @@
 data/listings.db
 data/reports/
 data/images/
+data/scout_data.json
 __pycache__/
 *.pyc
 .pytest_cache/

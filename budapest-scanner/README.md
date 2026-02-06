@@ -62,6 +62,37 @@ All parameters are in `config.py` and can be overridden via environment variable
 | Discount threshold | `BP_DISCOUNT_THRESH` | 15% | Flag listings below this discount |
 | Log level | `BP_LOG_LEVEL` | INFO | Python logging level |
 
+## Web Dashboard
+
+The scanner includes a Flask-based web dashboard for property scouts.
+
+```bash
+# Start the web UI
+python web/app.py
+
+# The dashboard opens at http://localhost:3000
+```
+
+### Features
+
+- **Market overview** — stats cards showing total listings, per-district counts, and median price/m² baselines
+- **Deals table** — all scored listings with color-coded score pills, discount percentages, condition indicators, NEW/PRICE DROP badges
+- **Filtering** — filter by district, minimum score, maximum price, minimum area, condition; sort by score, discount, price, or area
+- **Property detail** — modal view with full property info, renovation cost estimates for all three finish levels, price history
+- **Scout workflow** — star promising properties, dismiss irrelevant ones, add notes per listing; all persisted across sessions
+- **Scan trigger** — launch a new crawl directly from the dashboard with real-time status polling
+
+### API Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/stats` | Market overview (totals, baselines, scan status) |
+| `GET` | `/api/deals` | Scored listings with query-param filters |
+| `GET` | `/api/property/<id>` | Full property detail with price history |
+| `POST` | `/api/scout/<id>` | Save star/dismiss/notes for a listing |
+| `POST` | `/api/scan` | Trigger a background crawl |
+| `GET` | `/api/scan/status` | Poll scan progress |
+
 ## Project Structure
 
 ```
@@ -86,8 +117,13 @@ budapest-scanner/
 │   └── scoring.py          # Composite deal scoring
 ├── reporting/              # Output generation
 │   └── reporter.py         # Console, CSV and JSON reports
+├── web/                    # Web dashboard
+│   ├── app.py              # Flask backend with API endpoints
+│   └── templates/
+│       └── dashboard.html  # Single-page scout dashboard
 └── data/                   # Runtime data (created automatically)
     ├── listings.db          # SQLite database
+    ├── scout_data.json      # Scout workflow data (stars, notes)
     ├── reports/             # Generated CSV and JSON reports
     └── images/              # Cached listing images
 ```
