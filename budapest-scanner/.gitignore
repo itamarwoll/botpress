@@ -1,0 +1,7 @@
+data/listings.db
+data/reports/
+data/images/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
