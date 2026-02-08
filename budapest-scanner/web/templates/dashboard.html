@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budapest Property Scanner</title>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #242736;
+  --border: #2e3247;
+  --text: #e4e6f0;
+  --text-dim: #8b8fa3;
+  --accent: #6c5ce7;
+  --accent-light: #a29bfe;
+  --green: #00cec9;
+  --green-dark: #00b894;
+  --red: #ff6b6b;
+  --orange: #fdcb6e;
+  --blue: #74b9ff;
+  --radius: 10px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* --- Layout --- */
+.app { display: flex; flex-direction: column; min-height: 100vh; }
+
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+header h1 {
+  font-size: 18px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+header h1 span.logo { font-size: 24px; }
+
+.header-actions { display: flex; gap: 12px; align-items: center; }
+
+.scan-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  padding: 8px 20px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.scan-btn:hover { background: var(--accent-light); }
+.scan-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.scan-btn.running { animation: pulse 1.5s infinite; }
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+.scan-status { font-size: 12px; color: var(--text-dim); }
+
+main { flex: 1; padding: 24px 32px; max-width: 1600px; width: 100%; margin: 0 auto; }
+
+/* --- Stats Cards --- */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+
+.stat-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); margin-bottom: 4px; }
+.stat-card .value { font-size: 28px; font-weight: 700; }
+.stat-card .sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+.stat-card .value.green { color: var(--green); }
+.stat-card .value.accent { color: var(--accent-light); }
+
+/* --- Baselines --- */
+.baselines-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.baseline-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+
+.baseline-card h3 { font-size: 14px; margin-bottom: 10px; color: var(--accent-light); }
+.baseline-card .median { font-size: 22px; font-weight: 700; }
+.baseline-card .range { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+
+/* --- Toolbar --- */
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.toolbar label { font-size: 12px; color: var(--text-dim); }
+
+.toolbar select, .toolbar input {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.toolbar select:focus, .toolbar input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.filter-group { display: flex; align-items: center; gap: 6px; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text-dim);
+  transition: all 0.2s;
+}
+.chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* --- Deals Table --- */
+.deals-table-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+thead {
+  background: var(--surface2);
+  position: sticky;
+  top: 60px;
+  z-index: 10;
+}
+
+th {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+th:hover { color: var(--text); }
+th.sorted { color: var(--accent-light); }
+
+td {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+tr:hover td { background: rgba(108, 92, 231, 0.05); }
+tr.starred td { background: rgba(253, 203, 110, 0.05); }
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.badge.new { background: rgba(0, 206, 201, 0.15); color: var(--green); }
+.badge.drop { background: rgba(255, 107, 107, 0.15); color: var(--red); }
+
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 28px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.score-pill.high { background: rgba(0, 206, 201, 0.2); color: var(--green); }
+.score-pill.mid { background: rgba(253, 203, 110, 0.2); color: var(--orange); }
+.score-pill.low { background: rgba(139, 143, 163, 0.15); color: var(--text-dim); }
+
+.discount { font-weight: 600; }
+.discount.positive { color: var(--green); }
+.discount.negative { color: var(--red); }
+
+.condition-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.condition-dot.poor { background: var(--red); }
+.condition-dot.basic { background: var(--orange); }
+.condition-dot.mid { background: var(--blue); }
+.condition-dot.high { background: var(--green); }
+.condition-dot.unknown { background: var(--text-dim); }
+
+.star-btn {
+  background: none;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  opacity: 0.3;
+  transition: all 0.2s;
+}
+.star-btn:hover { opacity: 0.8; }
+.star-btn.active { opacity: 1; }
+
+.actions-cell { display: flex; gap: 4px; align-items: center; }
+
+.icon-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: all 0.2s;
+}
+.icon-btn:hover { border-color: var(--accent); color: var(--accent-light); }
+.icon-btn.danger:hover { border-color: var(--red); color: var(--red); }
+
+/* --- Detail Modal --- */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 200;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 40px 20px;
+  overflow-y: auto;
+}
+.modal-overlay.open { display: flex; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: 100%;
+  max-width: 800px;
+  padding: 28px;
+  position: relative;
+}
+
+.modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 20px;
+  cursor: pointer;
+}
+.modal-close:hover { color: var(--text); }
+
+.modal h2 { font-size: 18px; margin-bottom: 4px; }
+.modal .subtitle { font-size: 13px; color: var(--text-dim); margin-bottom: 20px; }
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.detail-item { }
+.detail-item .dlabel { font-size: 11px; text-transform: uppercase; color: var(--text-dim); }
+.detail-item .dvalue { font-size: 15px; font-weight: 600; }
+
+.reno-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 20px;
+}
+.reno-table th, .reno-table td {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  text-align: center;
+  font-size: 13px;
+}
+.reno-table th { background: var(--surface2); font-size: 11px; text-transform: uppercase; color: var(--text-dim); }
+.reno-table td.positive { color: var(--green); font-weight: 600; }
+.reno-table td.negative { color: var(--red); }
+
+.notes-area {
+  width: 100%;
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 60px;
+}
+.notes-area:focus { outline: none; border-color: var(--accent); }
+
+.modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+
+.btn {
+  padding: 8px 18px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-light); }
+.btn.danger { color: var(--red); }
+.btn.danger:hover { border-color: var(--red); }
+
+.link-btn {
+  color: var(--accent-light);
+  text-decoration: none;
+  font-size: 13px;
+}
+.link-btn:hover { text-decoration: underline; }
+
+.images-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+}
+.images-row img {
+  height: 120px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  object-fit: cover;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-dim);
+}
+.empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+.empty-state h3 { font-size: 16px; margin-bottom: 8px; color: var(--text); }
+
+.loading { text-align: center; padding: 40px; color: var(--text-dim); }
+
+.huf { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 768px) {
+  main { padding: 16px; }
+  .baselines-row { grid-template-columns: 1fr; }
+  .stats-row { grid-template-columns: 1fr 1fr; }
+  .detail-grid { grid-template-columns: 1fr; }
+  .toolbar { flex-direction: column; align-items: stretch; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1><span class="logo">&#127975;</span> Budapest Property Scanner</h1>
+    <div class="header-actions">
+      <span class="scan-status" id="scanStatus"></span>
+      <button class="scan-btn" id="scanBtn" onclick="triggerScan()">Scan Now</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Stats -->
+    <div class="stats-row" id="statsRow">
+      <div class="stat-card"><div class="label">Total Listings</div><div class="value" id="statTotal">-</div><div class="sub" id="statSources"></div></div>
+      <div class="stat-card"><div class="label">District V</div><div class="value accent" id="statD5">-</div><div class="sub" id="statD5sub"></div></div>
+      <div class="stat-card"><div class="label">District VI</div><div class="value accent" id="statD6">-</div><div class="sub" id="statD6sub"></div></div>
+      <div class="stat-card"><div class="label">District VII</div><div class="value accent" id="statD7">-</div><div class="sub" id="statD7sub"></div></div>
+    </div>
+
+    <!-- Baselines -->
+    <div class="baselines-row" id="baselinesRow"></div>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <div class="filter-group">
+        <label>District</label>
+        <select id="filterDistrict" onchange="loadDeals()">
+          <option value="">All</option>
+          <option value="5">V</option>
+          <option value="6">VI</option>
+          <option value="7">VII</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Min Score</label>
+        <input type="number" id="filterMinScore" value="0" min="0" max="100" step="5" style="width:65px" onchange="loadDeals()">
+      </div>
+      <div class="filter-group">
+        <label>Max Price (M Ft)</label>
+        <input type="number" id="filterMaxPrice" placeholder="Any" style="width:80px" onchange="loadDeals()">
+      </div>
+      <div class="filter-group">
+        <label>Min Area (m²)</label>
+        <input type="number" id="filterMinArea" placeholder="Any" style="width:70px" onchange="loadDeals()">
+      </div>
+      <div class="filter-group">
+        <label>Sort</label>
+        <select id="sortBy" onchange="loadDeals()">
+          <option value="score">Deal Score</option>
+          <option value="discount">Discount %</option>
+          <option value="price">Price (low)</option>
+          <option value="price_sqm">Price/m² (low)</option>
+          <option value="area">Area (large)</option>
+          <option value="uplift">Best Uplift</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <span class="chip" id="chipStarred" onclick="toggleChip('starred')">&#9733; Starred</span>
+      </div>
+    </div>
+
+    <!-- Deals Table -->
+    <div class="deals-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:36px"></th>
+            <th>Score</th>
+            <th>Dist.</th>
+            <th>Area</th>
+            <th>Rooms</th>
+            <th>Price</th>
+            <th>HUF/m²</th>
+            <th>vs. Market</th>
+            <th>Condition</th>
+            <th>Best Uplift</th>
+            <th>Flags</th>
+            <th style="width:80px"></th>
+          </tr>
+        </thead>
+        <tbody id="dealsBody">
+          <tr><td colspan="12" class="loading">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">&times;</button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<script>
+// --- Helpers ---
+function fmtHuf(v) {
+  if (v == null) return '—';
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1) + 'M Ft';
+  return v.toLocaleString('hu') + ' Ft';
+}
+function fmtPsqm(v) {
+  if (!v) return '—';
+  return Math.round(v).toLocaleString('hu');
+}
+function fmtPct(v) {
+  if (v == null) return '—';
+  return (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+}
+
+function scoreClass(s) {
+  if (s >= 30) return 'high';
+  if (s >= 15) return 'mid';
+  return 'low';
+}
+
+// --- State ---
+let chipState = { starred: false };
+
+function toggleChip(key) {
+  chipState[key] = !chipState[key];
+  document.getElementById('chipStarred').classList.toggle('active', chipState.starred);
+  loadDeals();
+}
+
+// --- Load Stats ---
+async function loadStats() {
+  try {
+    const r = await fetch('/api/stats');
+    const d = await r.json();
+
+    document.getElementById('statTotal').textContent = d.total_listings;
+    const srcParts = Object.entries(d.by_source).map(([k,v]) => `${k}: ${v}`);
+    document.getElementById('statSources').textContent = srcParts.join(', ');
+
+    const dist = d.by_district;
+    document.getElementById('statD5').textContent = dist['5'] || 0;
+    document.getElementById('statD6').textContent = dist['6'] || 0;
+    document.getElementById('statD7').textContent = dist['7'] || 0;
+
+    // Baselines
+    const blRow = document.getElementById('baselinesRow');
+    blRow.innerHTML = '';
+    for (const dd of ['5','6','7']) {
+      const bl = d.baselines[dd] || {};
+      const card = document.createElement('div');
+      card.className = 'baseline-card';
+      const name = dd === '5' ? 'V — Belváros' : dd === '6' ? 'VI — Terézváros' : 'VII — Erzsébetváros';
+      card.innerHTML = `
+        <h3>District ${name}</h3>
+        <div class="median huf">${bl.median ? fmtPsqm(bl.median) + ' Ft/m²' : 'Insufficient data'}</div>
+        <div class="range">${bl.median ? 'P25: ' + fmtPsqm(bl.p25) + ' — P75: ' + fmtPsqm(bl.p75) + ' (' + bl.count + ' listings)' : 'Need more listings'}</div>
+      `;
+      blRow.appendChild(card);
+      document.getElementById('statD' + dd + 'sub').textContent = bl.median ? fmtPsqm(bl.median) + '/m²' : 'no baseline';
+    }
+
+    // Scan status
+    if (d.scan_status) {
+      updateScanUI(d.scan_status);
+    }
+  } catch (e) { console.error('Stats load error:', e); }
+}
+
+// --- Load Deals ---
+async function loadDeals() {
+  const params = new URLSearchParams();
+  const dist = document.getElementById('filterDistrict').value;
+  if (dist) params.set('district', dist);
+  const minScore = document.getElementById('filterMinScore').value;
+  if (minScore) params.set('min_score', minScore);
+  const maxPrice = document.getElementById('filterMaxPrice').value;
+  if (maxPrice) params.set('max_price', maxPrice * 1e6);
+  const minArea = document.getElementById('filterMinArea').value;
+  if (minArea) params.set('min_area', minArea);
+  params.set('sort', document.getElementById('sortBy').value);
+  if (chipState.starred) params.set('starred', 'true');
+
+  const body = document.getElementById('dealsBody');
+  body.innerHTML = '<tr><td colspan="12" class="loading">Loading...</td></tr>';
+
+  try {
+    const r = await fetch('/api/deals?' + params);
+    const d = await r.json();
+
+    if (!d.deals.length) {
+      body.innerHTML = `<tr><td colspan="12"><div class="empty-state"><div class="icon">&#128269;</div><h3>No deals found</h3><p>Try adjusting your filters or run a new scan.</p></div></td></tr>`;
+      return;
+    }
+
+    body.innerHTML = d.deals.map(deal => {
+      const discClass = (deal.discount_pct || 0) > 0 ? 'positive' : (deal.discount_pct || 0) < 0 ? 'negative' : '';
+      const condDot = `<span class="condition-dot ${deal.condition_class || 'unknown'}"></span>`;
+      const flags = [];
+      if (deal.is_new) flags.push('<span class="badge new">New</span>');
+      if (deal.has_price_drop) flags.push('<span class="badge drop">Price Drop</span>');
+
+      return `<tr class="${deal.starred ? 'starred' : ''}" data-id="${deal.id}">
+        <td><button class="star-btn ${deal.starred ? 'active' : ''}" onclick="toggleStar(event, ${deal.id})">&#9733;</button></td>
+        <td><span class="score-pill ${scoreClass(deal.deal_score)}">${deal.deal_score}</span></td>
+        <td>D${deal.district || '?'}</td>
+        <td>${deal.area_sqm || '?'} m²</td>
+        <td>${deal.rooms || '?'}</td>
+        <td class="huf">${fmtHuf(deal.price_huf)}</td>
+        <td class="huf">${fmtPsqm(deal.price_per_sqm)}</td>
+        <td><span class="discount ${discClass}">${fmtPct(deal.discount_pct)}</span></td>
+        <td>${condDot}${deal.condition_class || 'unknown'}</td>
+        <td class="huf">${fmtHuf(deal.best_uplift)}</td>
+        <td>${flags.join(' ')}</td>
+        <td class="actions-cell">
+          <button class="icon-btn" onclick="openDetail(${deal.id})" title="Details">&#128269;</button>
+          <a class="icon-btn" href="${deal.url}" target="_blank" title="Open listing">&#8599;</a>
+          <button class="icon-btn danger" onclick="dismissDeal(${deal.id})" title="Dismiss">&#10005;</button>
+        </td>
+      </tr>`;
+    }).join('');
+  } catch (e) {
+    body.innerHTML = `<tr><td colspan="12" class="loading">Error loading deals</td></tr>`;
+    console.error(e);
+  }
+}
+
+// --- Star / Dismiss ---
+async function toggleStar(e, id) {
+  e.stopPropagation();
+  const btn = e.target;
+  const isStarred = btn.classList.contains('active');
+  await fetch(`/api/scout/${id}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ starred: !isStarred })
+  });
+  btn.classList.toggle('active');
+  btn.closest('tr').classList.toggle('starred');
+}
+
+async function dismissDeal(id) {
+  if (!confirm('Dismiss this listing? It will be hidden from results.')) return;
+  await fetch(`/api/scout/${id}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ dismissed: true })
+  });
+  loadDeals();
+}
+
+// --- Detail Modal ---
+async function openDetail(id) {
+  const modal = document.getElementById('detailModal');
+  const content = document.getElementById('modalContent');
+  content.innerHTML = '<div class="loading">Loading...</div>';
+  modal.classList.add('open');
+
+  try {
+    const r = await fetch(`/api/property/${id}`);
+    const p = await r.json();
+
+    // Also get the deal data for reno estimates
+    const r2 = await fetch('/api/deals');
+    const d2 = await r2.json();
+    const deal = d2.deals.find(d => d.id === id) || {};
+
+    const imgs = (p.image_urls || []).map(u => `<img src="${u}" alt="Photo">`).join('');
+
+    content.innerHTML = `
+      <h2>${p.title || 'Property #' + p.id}</h2>
+      <div class="subtitle">
+        <a href="${p.url}" target="_blank" class="link-btn">Open on ${p.source} &#8599;</a>
+        &nbsp;&middot;&nbsp; ID: ${p.native_id}
+        &nbsp;&middot;&nbsp; First seen: ${p.first_seen ? new Date(p.first_seen).toLocaleDateString() : '?'}
+      </div>
+
+      ${imgs ? '<div class="images-row">' + imgs + '</div>' : ''}
+
+      <div class="detail-grid">
+        <div class="detail-item"><div class="dlabel">District</div><div class="dvalue">${p.district || '?'}</div></div>
+        <div class="detail-item"><div class="dlabel">Address</div><div class="dvalue">${p.address || '—'}</div></div>
+        <div class="detail-item"><div class="dlabel">Area</div><div class="dvalue">${p.area_sqm || '?'} m²</div></div>
+        <div class="detail-item"><div class="dlabel">Rooms</div><div class="dvalue">${p.rooms || '?'}</div></div>
+        <div class="detail-item"><div class="dlabel">Price</div><div class="dvalue huf">${fmtHuf(p.price_huf)}</div></div>
+        <div class="detail-item"><div class="dlabel">Price/m²</div><div class="dvalue huf">${fmtPsqm(p.price_per_sqm)} Ft</div></div>
+        <div class="detail-item"><div class="dlabel">Building</div><div class="dvalue">${p.building_type || '—'}</div></div>
+        <div class="detail-item"><div class="dlabel">Floor</div><div class="dvalue">${p.floor != null ? p.floor : '—'}</div></div>
+        <div class="detail-item"><div class="dlabel">Condition (portal)</div><div class="dvalue">${p.condition_text || '—'}</div></div>
+        <div class="detail-item"><div class="dlabel">Condition (est.)</div><div class="dvalue"><span class="condition-dot ${p.condition_class || 'unknown'}"></span>${p.condition_class || 'unknown'}</div></div>
+      </div>
+
+      <h3 style="margin-bottom:10px">Renovation Estimates</h3>
+      <table class="reno-table">
+        <thead><tr><th>Finish Level</th><th>Cost</th><th>Duration</th><th>Uplift</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Basic</strong></td>
+            <td class="huf">${fmtHuf(deal.reno?.basic?.cost)}</td>
+            <td>${deal.reno?.basic?.weeks || '?'} weeks</td>
+            <td class="${(deal.uplift?.basic || 0) >= 0 ? 'positive' : 'negative'} huf">${fmtHuf(deal.uplift?.basic)}</td>
+          </tr>
+          <tr>
+            <td><strong>Mid</strong></td>
+            <td class="huf">${fmtHuf(deal.reno?.mid?.cost)}</td>
+            <td>${deal.reno?.mid?.weeks || '?'} weeks</td>
+            <td class="${(deal.uplift?.mid || 0) >= 0 ? 'positive' : 'negative'} huf">${fmtHuf(deal.uplift?.mid)}</td>
+          </tr>
+          <tr>
+            <td><strong>High</strong></td>
+            <td class="huf">${fmtHuf(deal.reno?.high?.cost)}</td>
+            <td>${deal.reno?.high?.weeks || '?'} weeks</td>
+            <td class="${(deal.uplift?.high || 0) >= 0 ? 'positive' : 'negative'} huf">${fmtHuf(deal.uplift?.high)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      ${p.price_history && p.price_history.length > 1 ? `
+        <h3 style="margin-bottom:10px">Price History</h3>
+        <div style="margin-bottom:16px; font-size:13px;">
+          ${p.price_history.map(h => `<div>${new Date(h.date).toLocaleDateString()} — ${fmtHuf(h.price)}</div>`).join('')}
+        </div>
+      ` : ''}
+
+      <h3 style="margin-bottom:8px">Scout Notes</h3>
+      <textarea class="notes-area" id="notesArea" placeholder="Add notes about this property...">${p.notes || ''}</textarea>
+
+      <div class="modal-actions">
+        <button class="btn primary" onclick="saveNotes(${p.id})">Save Notes</button>
+        <button class="btn" onclick="toggleStarFromModal(${p.id})">
+          ${p.starred ? '&#9733; Unstar' : '&#9734; Star'}
+        </button>
+        <button class="btn danger" onclick="dismissFromModal(${p.id})">Dismiss</button>
+        <a href="${p.url}" target="_blank" class="btn">Open Listing &#8599;</a>
+      </div>
+    `;
+  } catch (e) {
+    content.innerHTML = '<div class="loading">Error loading property</div>';
+    console.error(e);
+  }
+}
+
+function closeModal() {
+  document.getElementById('detailModal').classList.remove('open');
+}
+
+document.getElementById('detailModal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+async function saveNotes(id) {
+  const notes = document.getElementById('notesArea').value;
+  await fetch(`/api/scout/${id}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ notes })
+  });
+  alert('Notes saved');
+}
+
+async function toggleStarFromModal(id) {
+  const r = await fetch(`/api/property/${id}`);
+  const p = await r.json();
+  await fetch(`/api/scout/${id}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ starred: !p.starred })
+  });
+  openDetail(id);
+  loadDeals();
+}
+
+async function dismissFromModal(id) {
+  if (!confirm('Dismiss this listing?')) return;
+  await fetch(`/api/scout/${id}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ dismissed: true })
+  });
+  closeModal();
+  loadDeals();
+}
+
+// --- Scan ---
+async function triggerScan() {
+  const btn = document.getElementById('scanBtn');
+  btn.disabled = true;
+  btn.classList.add('running');
+  btn.textContent = 'Scanning...';
+
+  await fetch('/api/scan', { method: 'POST' });
+  pollScanStatus();
+}
+
+async function pollScanStatus() {
+  const r = await fetch('/api/scan/status');
+  const s = await r.json();
+  updateScanUI(s);
+
+  if (s.running) {
+    setTimeout(pollScanStatus, 3000);
+  } else {
+    loadStats();
+    loadDeals();
+  }
+}
+
+function updateScanUI(s) {
+  const btn = document.getElementById('scanBtn');
+  const status = document.getElementById('scanStatus');
+
+  if (s.running) {
+    btn.disabled = true;
+    btn.classList.add('running');
+    btn.textContent = 'Scanning...';
+    status.textContent = s.message || 'Scan in progress...';
+  } else {
+    btn.disabled = false;
+    btn.classList.remove('running');
+    btn.textContent = 'Scan Now';
+    if (s.last_run) {
+      status.textContent = 'Last scan: ' + new Date(s.last_run).toLocaleString();
+    } else {
+      status.textContent = s.message || '';
+    }
+  }
+}
+
+// --- Keyboard ---
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+});
+
+// --- Init ---
+loadStats();
+loadDeals();
+</script>
+
+</body>
+</html>
